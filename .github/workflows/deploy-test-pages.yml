@@ -1,0 +1,49 @@
+name: Publish isolated SILVER REIGN Android test
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/deploy-test-pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: silver-reign-isolated-test-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Fetch CI-verified development snapshot (never production)
+        uses: actions/checkout@v4
+        with:
+          repository: yamadayoshitaka/silver-reign-dev
+          ref: ddef27e9e8adc007df9b99627ab379e379605533
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate snapshot navigation and registered assets
+        run: |
+          node --test tests/pages-entry.test.mjs
+          node scripts/validate-internal-inventory.mjs
+          node scripts/audit-inventory-coverage.mjs
+      - name: Assemble independent static test site
+        run: |
+          mkdir -p "$RUNNER_TEMP/silver-reign-test"
+          cp -a index.html mock prototype src data assets design "$RUNNER_TEMP/silver-reign-test/"
+          printf 'Isolated Android test build. Source commit: ddef27e9e8adc007df9b99627ab379e379605533\n' > "$RUNNER_TEMP/silver-reign-test/TEST-BUILD.txt"
+          test -f "$RUNNER_TEMP/silver-reign-test/mock/index.html"
+          test -f "$RUNNER_TEMP/silver-reign-test/prototype/data-driven/walk3d-test.html"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/silver-reign-test
+      - name: Publish to test repository GitHub Pages only
+        id: deployment
+        uses: actions/deploy-pages@v4
